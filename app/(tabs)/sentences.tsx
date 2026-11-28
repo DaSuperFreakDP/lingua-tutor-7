@@ -38,6 +38,7 @@ import StreakBanner from "@/components/StreakBanner";
 // Only tenses that have sentences, in the app's usual order.
 const SENTENCE_TENSES: TenseId[] = TENSE_ORDER.filter(t => SENTENCES.some(s => s.tense === t));
 const SUBJUNCTIVE_TENSES = SENTENCE_TENSES.filter(isSubjunctive);
+const DEFAULT_TENSE = SENTENCE_TENSES[0]; // presente
 
 /** "(that) he is" for most verbs, "it is" for impersonal ones. */
 function verbMeaning(word: Word): string {
@@ -71,8 +72,9 @@ export default function SentencesScreen() {
   const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
 
-  const [selectedTenses, setSelectedTenses] = useState<Set<TenseId>>(new Set(SENTENCE_TENSES));
-  const [deck, setDeck] = useState<Deck>(() => newDeck(new Set(SENTENCE_TENSES)));
+  const [multiSelect, setMultiSelect] = useState(false);
+  const [selectedTenses, setSelectedTenses] = useState<Set<TenseId>>(new Set([DEFAULT_TENSE]));
+  const [deck, setDeck] = useState<Deck>(() => newDeck(new Set([DEFAULT_TENSE])));
   const [placed, setPlaced] = useState<Word[]>([]);
   const [state, setState] = useState<CheckState>("building");
   const [picker, setPicker] = useState<PickerTarget | null>(null);
@@ -107,25 +109,34 @@ export default function SentencesScreen() {
 
   const applyTenses = (next: Set<TenseId>) => {
     setSelectedTenses(next);
-    setDeck(newDeck(next));
-    resetAnswer();
-    Haptics.selectionAsync();
+    if (next.has(exercise.tense)) {
+      // Keep the sentence on screen; only the ones that follow change.
+      const rest = newDeck(next).items.filter(item => item !== exercise);
+      setDeck({ items: [exercise, ...rest], index: 0 });
+    } else {
+      setDeck(newDeck(next));
+      resetAnswer();
+    }
   };
 
-  const toggleTense = (tense: TenseId) => {
-    // With everything on, tapping a tense practises just that one.
-    if (selectedTenses.size === SENTENCE_TENSES.length) {
-      applyTenses(new Set([tense]));
-      return;
-    }
-    const next = new Set(selectedTenses);
-    if (next.has(tense)) {
+  const tapTense = (tense: TenseId) => {
+    const next = new Set(multiSelect ? selectedTenses : []);
+    // In multiple mode a tap adds or removes; at least one tense stays on.
+    if (multiSelect && next.has(tense)) {
       if (next.size === 1) return;
       next.delete(tense);
     } else {
       next.add(tense);
     }
     applyTenses(next);
+    Haptics.selectionAsync();
+  };
+
+  const toggleMultiSelect = () => {
+    // Going back to one tense keeps the one for the sentence on screen.
+    if (multiSelect) applyTenses(new Set([exercise.tense]));
+    setMultiSelect(!multiSelect);
+    Haptics.selectionAsync();
   };
 
   const tapBankWord = (word: Word) => {
@@ -220,26 +231,49 @@ export default function SentencesScreen() {
           </View>
         </View>
 
+        <View style={styles.filterHeader}>
+          <Text style={[styles.bankLabel, { color: theme.textMuted }]}>
+            {multiSelect ? "Choose your tenses" : "Choose a tense"}
+          </Text>
+          <TouchableOpacity
+            style={styles.multiToggle}
+            onPress={toggleMultiSelect}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: multiSelect }}
+            aria-checked={multiSelect}
+          >
+            <Ionicons name={multiSelect ? "checkbox" : "square-outline"} size={18} color={theme.tint} />
+            <Text style={[styles.filterText, { color: theme.tint }]}>Select multiple</Text>
+          </TouchableOpacity>
+        </View>
+
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          <TouchableOpacity
-            style={[styles.filterChip, { borderColor: theme.border }]}
-            onPress={() => applyTenses(new Set(SENTENCE_TENSES))}
-          >
-            <Text style={[styles.filterText, { color: theme.tint }]}>All</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.filterChip, { borderColor: theme.border }]}
-            onPress={() => applyTenses(new Set(SUBJUNCTIVE_TENSES))}
-          >
-            <Text style={[styles.filterText, { color: theme.tint }]}>All Congiuntivo</Text>
-          </TouchableOpacity>
+          {multiSelect && (
+            <>
+              <TouchableOpacity
+                style={[styles.filterChip, { borderColor: theme.border }]}
+                onPress={() => { applyTenses(new Set(SENTENCE_TENSES)); Haptics.selectionAsync(); }}
+              >
+                <Text style={[styles.filterText, { color: theme.tint }]}>All</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filterChip, { borderColor: theme.border }]}
+                onPress={() => { applyTenses(new Set(SUBJUNCTIVE_TENSES)); Haptics.selectionAsync(); }}
+              >
+                <Text style={[styles.filterText, { color: theme.tint }]}>All Congiuntivo</Text>
+              </TouchableOpacity>
+            </>
+          )}
           {SENTENCE_TENSES.map(tense => {
             const on = selectedTenses.has(tense);
             return (
               <TouchableOpacity
                 key={tense}
+                testID="tense-filter"
+                aria-selected={on}
+                accessibilityState={{ selected: on }}
                 style={[styles.filterChip, { backgroundColor: on ? Colors.palette.wine : theme.backgroundSecondary, borderColor: on ? Colors.palette.wine : theme.border }]}
-                onPress={() => toggleTense(tense)}
+                onPress={() => tapTense(tense)}
               >
                 <Text style={[styles.filterText, { color: on ? "#FFF" : theme.text }]}>{TENSE_NAMES[tense]}</Text>
               </TouchableOpacity>
@@ -435,6 +469,8 @@ const styles = StyleSheet.create({
   scoreChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   scoreChipText: { fontSize: 15, fontFamily: "Inter_700Bold" },
   filterRow: { gap: 8 },
+  filterHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  multiToggle: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4 },
   filterChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1 },
   filterText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   promptCard: { borderRadius: 20, padding: 20, gap: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 4 },
