@@ -3,15 +3,21 @@ import type { TenseId } from './italian-data';
 /*
  * Sentences for the sentence builder (English -> Italian).
  *
- * Each word in `it` is written as type:word
+ * Each word in `it` is written as type:word (use _ for a space inside one tile)
  *   n: noun   a: adjective   r: adverb   p: preposition   d: article
- *   v:verbId:person   (the conjugated form is looked up in VERBS)
+ *   c: connector (che, se, benché...)
+ *   ,  a comma in the model answer (the learner doesn't have to place it)
+ *   v:verbId:person          a verb whose subject pronoun may be added
+ *   V:verbId:person          a verb whose subject is a noun or name
+ *   I:verbId:person          an impersonal verb ("it is important...")
+ * A verb uses the sentence's tense unless a 4th part names another one,
+ * e.g. v:pensare:io:presente.
  *
  * when      a time phrase that is accepted at the start OR the end
  * whenFirst show the time phrase at the start in the model answer
  * alt       other correct versions of `it` (without the `when` words)
- * lead      words that are already filled in, e.g. before the congiuntivo
- * named     the subject is a noun or name, so no subject pronoun is offered
+ * context   shown with the English, to set the scene
+ * why       shown after answering: why this structure is used
  */
 export interface SentenceExercise {
   en: string;
@@ -20,9 +26,27 @@ export interface SentenceExercise {
   when?: string;
   whenFirst?: boolean;
   alt?: string[];
-  lead?: string;
-  named?: boolean;
+  context?: string;
+  why?: string;
 }
+
+// Which subjunctive tense to use depends on the opening verb and on timing.
+const NOW = ' Opening verb in the present + action now or later: congiuntivo presente.';
+const DONE = ' Opening verb in the present + action already finished: congiuntivo passato.';
+const THEN = ' Opening verb in the past or conditional + action at the same time or later: congiuntivo imperfetto.';
+const BEFORE_THEN = ' Opening verb in the past + action that had already happened: congiuntivo trapassato.';
+
+const OPINION = 'An opinion with "think" or "believe" + che takes the subjunctive.';
+const DOUBT = 'Doubt ("non credo che") takes the subjunctive.';
+const HOPE = 'A hope + che takes the subjunctive.';
+const WISH = 'Wanting someone else to do something is "volere che" + subjunctive.';
+const FEAR = '"Avere paura che" expresses a feeling, so it takes the subjunctive.';
+const FEELING = 'A feeling ("sono felice che") takes the subjunctive.';
+const JUDGEMENT = 'An impersonal judgement ("è importante / possibile / necessario che") takes the subjunctive.';
+const IF = 'An imaginary or unlikely "if": se + congiuntivo imperfetto, then the condizionale.';
+const AS_IF = '"Come se" (as if) takes the imperfect or pluperfect subjunctive, even after a present verb.';
+
+const REMOTE = 'Passato remoto: a finished event that feels cut off from the present (history, stories, long ago). In everyday speech, especially in northern Italy, people usually use the passato prossimo.';
 
 export const SENTENCES: SentenceExercise[] = [
   // ---------- Presente ----------
@@ -40,7 +64,7 @@ export const SENTENCES: SentenceExercise[] = [
   { tense: 'presente', en: 'I am going out with my friends tonight.', it: 'v:uscire:io p:con d:i a:miei n:amici', when: 'r:stasera' },
   { tense: 'presente', en: 'She does not understand the question.', it: 'r:non v:capire:lei d:la n:domanda' },
   { tense: 'presente', en: 'We want a new house.', it: 'v:volere:noi d:una a:nuova n:casa', alt: ['v:volere:noi d:una n:casa a:nuova'] },
-  { tense: 'presente', en: 'The cat sleeps on the bed.', it: 'd:il n:gatto v:dormire:lui p:sul n:letto', named: true },
+  { tense: 'presente', en: 'The cat sleeps on the bed.', it: 'd:il n:gatto V:dormire:lui p:sul n:letto' },
   { tense: 'presente', en: 'I am looking for my keys.', it: 'v:cercare:io d:le a:mie n:chiavi' },
   { tense: 'presente', en: 'They come from Italy.', it: 'v:venire:loro p:dall\' n:Italia' },
   { tense: 'presente', en: 'You always write long letters.', it: 'v:scrivere:tu r:sempre n:lettere a:lunghe',
@@ -72,8 +96,8 @@ export const SENTENCES: SentenceExercise[] = [
   { tense: 'passato_prossimo', en: 'She was very happy yesterday.', it: 'v:essere:lei r:molto a:felice', when: 'r:ieri' },
   { tense: 'passato_prossimo', en: 'We looked for the dog in the park.', it: 'v:cercare:noi d:il n:cane p:nel n:parco', alt: ['v:cercare:noi d:il n:cane p:al n:parco'] },
   { tense: 'passato_prossimo', en: 'I did not understand the lesson.', it: 'r:non v:capire:io d:la n:lezione' },
-  { tense: 'passato_prossimo', en: 'Marco did his homework.', it: 'n:Marco v:fare:lui d:i n:compiti', named: true,
-    alt: ['n:Marco v:fare:lui d:i a:suoi n:compiti'] },
+  { tense: 'passato_prossimo', en: 'Marco did his homework.', it: 'n:Marco V:fare:lui d:i n:compiti',
+    alt: ['n:Marco V:fare:lui d:i a:suoi n:compiti'] },
   { tense: 'passato_prossimo', en: 'They heard a strange noise.', it: 'v:sentire:loro d:uno a:strano n:rumore',
     alt: ['v:sentire:loro d:un n:rumore a:strano'] },
   { tense: 'passato_prossimo', en: 'I had a good day today.', it: 'v:avere:io d:una a:buona n:giornata', when: 'r:oggi' },
@@ -120,19 +144,77 @@ export const SENTENCES: SentenceExercise[] = [
   { tense: 'condizionale_presente', en: 'I would put the flowers on the table.', it: 'v:mettere:io d:i n:fiori p:sul n:tavolo' },
   { tense: 'condizionale_presente', en: 'We would take a taxi.', it: 'v:prendere:noi d:un n:taxi' },
 
-  // ---------- Congiuntivo ----------
-  { tense: 'congiuntivo_presente', en: 'I think that he is very intelligent.', lead: 'Penso che', it: 'v:essere:lui r:molto a:intelligente' },
-  { tense: 'congiuntivo_presente', en: 'I believe that she has a new car.', lead: 'Credo che', it: 'v:avere:lei d:una a:nuova n:macchina',
-    alt: ['v:avere:lei d:una n:macchina a:nuova'] },
-  { tense: 'congiuntivo_presente', en: 'I hope that you are well.', lead: 'Spero che', it: 'v:stare:tu r:bene' },
-  { tense: 'congiuntivo_presente', en: 'I want you all to come to the party.', lead: 'Voglio che', it: 'v:venire:voi p:alla n:festa' },
-  { tense: 'congiuntivo_presente', en: 'I think that they speak English.', lead: 'Penso che', it: 'v:parlare:loro n:inglese',
-    alt: ['v:parlare:loro d:l\' n:inglese'] },
-  { tense: 'congiuntivo_presente', en: 'I am afraid that he does not understand the problem.', lead: 'Ho paura che', it: 'r:non v:capire:lui d:il n:problema' },
-  { tense: 'congiuntivo_presente', en: 'I hope that we find a hotel.', lead: 'Spero che', it: 'v:trovare:noi d:un n:albergo' },
-  { tense: 'congiuntivo_presente', en: 'It is important that you drink a lot of water.', lead: 'È importante che', it: 'v:bere:tu a:molta n:acqua' },
-  { tense: 'congiuntivo_presente', en: 'I doubt that she knows the answer.', lead: 'Dubito che', it: 'v:sapere:lei d:la n:risposta' },
-  { tense: 'congiuntivo_presente', en: 'It is possible that they will arrive late.', lead: 'È possibile che', it: 'v:arrivare:loro r:tardi' },
+  // ---------- Passato Remoto ----------
+  { tense: 'passato_remoto', context: 'History', why: REMOTE, en: 'Dante wrote the Divine Comedy.', it: 'n:Dante V:scrivere:lui d:la a:Divina n:Commedia' },
+  { tense: 'passato_remoto', context: 'History', why: REMOTE, en: 'Columbus arrived in America in 1492.', it: 'n:Colombo V:arrivare:lui p:in n:America', when: 'p:nel n:1492', whenFirst: true },
+  { tense: 'passato_remoto', context: 'History', why: REMOTE, en: 'Marco Polo saw many cities in Asia.', it: 'n:Marco_Polo V:vedere:lui a:molte n:città p:in n:Asia' },
+  { tense: 'passato_remoto', context: 'History', why: REMOTE, en: 'Julius Caesar said these words.', it: 'n:Giulio_Cesare V:dire:lui a:queste n:parole' },
+  { tense: 'passato_remoto', context: 'Long ago', why: REMOTE, en: 'Many years ago, we went to Sicily.', it: 'v:andare:noi p:in n:Sicilia', when: 'a:molti n:anni r:fa', whenFirst: true },
+  { tense: 'passato_remoto', context: 'Family history', why: REMOTE, en: 'My grandfather came to America in 1950.', it: 'a:mio n:nonno V:venire:lui p:in n:America', when: 'p:nel n:1950' },
+  { tense: 'passato_remoto', context: 'Fairy tale', why: REMOTE, en: 'The king took his sword.', it: 'd:il n:re V:prendere:lui d:la a:sua n:spada' },
+  { tense: 'passato_remoto', context: 'Fairy tale', why: REMOTE, en: 'The princess drank the magic potion.', it: 'd:la n:principessa V:bere:lei d:la n:pozione a:magica' },
+  { tense: 'passato_remoto', context: 'Fairy tale', why: REMOTE, en: 'The knights arrived at the castle.', it: 'd:i n:cavalieri V:arrivare:loro p:al n:castello' },
+  { tense: 'passato_remoto', context: 'Fairy tale', why: REMOTE, en: 'The queen did not understand the answer.', it: 'd:la n:regina r:non V:capire:lei d:la n:risposta' },
+  { tense: 'passato_remoto', context: 'Fairy tale', why: REMOTE, en: 'The wolf came out of the forest.', it: 'd:il n:lupo V:uscire:lui p:dalla n:foresta' },
+  { tense: 'passato_remoto', context: 'Story', why: REMOTE, en: 'The old man gave the boy a map.', it: 'd:il n:vecchio V:dare:lui d:una n:mappa p:al n:ragazzo',
+    alt: ['d:il n:vecchio V:dare:lui p:al n:ragazzo d:una n:mappa'] },
+  { tense: 'passato_remoto', context: 'Story', why: REMOTE, en: 'That day, they found the treasure.', it: 'v:trovare:loro d:il n:tesoro', when: 'a:quel n:giorno', whenFirst: true },
+  { tense: 'passato_remoto', context: 'Memoir', why: REMOTE, en: 'That day, I was very happy.', it: 'v:essere:io r:molto a:felice', when: 'a:quel n:giorno', whenFirst: true },
+
+  // ---------- Congiuntivo Presente ----------
+  { tense: 'congiuntivo_presente', why: OPINION + NOW, en: 'I think that he is very intelligent.', it: 'v:pensare:io:presente c:che v:essere:lui r:molto a:intelligente' },
+  { tense: 'congiuntivo_presente', why: OPINION + NOW, en: 'I believe that she has a new car.', it: 'v:credere:io:presente c:che v:avere:lei d:una a:nuova n:macchina',
+    alt: ['v:credere:io:presente c:che v:avere:lei d:una n:macchina a:nuova'] },
+  { tense: 'congiuntivo_presente', why: OPINION + NOW, en: 'I think that they speak English.', it: 'v:pensare:io:presente c:che v:parlare:loro n:inglese',
+    alt: ['v:pensare:io:presente c:che v:parlare:loro d:l\' n:inglese'] },
+  { tense: 'congiuntivo_presente', why: DOUBT + NOW, en: 'I don\'t believe that she knows the answer.', it: 'r:non v:credere:io:presente c:che v:sapere:lei d:la n:risposta' },
+  { tense: 'congiuntivo_presente', why: HOPE + NOW, en: 'I hope that you are well.', it: 'v:sperare:io:presente c:che v:stare:tu r:bene' },
+  { tense: 'congiuntivo_presente', why: HOPE + NOW, en: 'I hope that we find a hotel.', it: 'v:sperare:io:presente c:che v:trovare:noi d:un n:albergo' },
+  { tense: 'congiuntivo_presente', why: WISH + NOW, en: 'I want you all to come to the party.', it: 'v:volere:io:presente c:che v:venire:voi p:alla n:festa' },
+  { tense: 'congiuntivo_presente', why: FEAR + NOW, en: 'I am afraid that he does not understand the problem.', it: 'v:avere:io:presente n:paura c:che r:non v:capire:lui d:il n:problema' },
+  { tense: 'congiuntivo_presente', why: JUDGEMENT + NOW, en: 'It is important that you drink a lot of water.', it: 'I:essere:lui:presente a:importante c:che v:bere:tu a:molta n:acqua' },
+  { tense: 'congiuntivo_presente', why: JUDGEMENT + NOW, en: 'It is possible that they will arrive late.', it: 'I:essere:lui:presente a:possibile c:che v:arrivare:loro r:tardi' },
+  { tense: 'congiuntivo_presente', why: JUDGEMENT + NOW, en: 'It is necessary that we take the train.', it: 'I:essere:lui:presente a:necessario c:che v:prendere:noi d:il n:treno' },
+  { tense: 'congiuntivo_presente', why: '"Affinché" (so that) always takes the subjunctive.' + NOW, en: 'I speak slowly so that you understand.', it: 'v:parlare:io:presente r:lentamente c:affinché v:capire:tu' },
+  { tense: 'congiuntivo_presente', why: '"Benché" (although) always takes the subjunctive.' + NOW, en: 'Although it is late, we are going out.', it: 'c:benché I:essere:lui r:tardi , v:uscire:noi:presente',
+    alt: ['v:uscire:noi:presente c:benché I:essere:lui r:tardi'] },
+  { tense: 'congiuntivo_presente', why: '"Prima che" (before) takes the subjunctive.' + NOW, en: 'We eat before they arrive.', it: 'v:mangiare:noi:presente c:prima_che v:arrivare:loro',
+    alt: ['c:prima_che v:arrivare:loro , v:mangiare:noi:presente'] },
+
+  // ---------- Congiuntivo Passato ----------
+  { tense: 'congiuntivo_passato', why: OPINION + DONE, en: 'I think that she has gone to Rome.', it: 'v:pensare:io:presente c:che v:andare:lei p:a n:Roma' },
+  { tense: 'congiuntivo_passato', why: OPINION + DONE, en: 'I think that he has read my letter.', it: 'v:pensare:io:presente c:che v:leggere:lui d:la a:mia n:lettera' },
+  { tense: 'congiuntivo_passato', why: DOUBT + DONE, en: 'I don\'t believe that they ate the whole cake.', it: 'r:non v:credere:io:presente c:che v:mangiare:loro a:tutta d:la n:torta' },
+  { tense: 'congiuntivo_passato', why: HOPE + DONE, en: 'I hope that you slept well.', it: 'v:sperare:io:presente c:che v:dormire:tu r:bene' },
+  { tense: 'congiuntivo_passato', why: HOPE + DONE, en: 'I hope that you all found the hotel.', it: 'v:sperare:io:presente c:che v:trovare:voi d:l\' n:albergo' },
+  { tense: 'congiuntivo_passato', why: FEELING + DONE, en: 'I am happy that you all came.', it: 'v:essere:io:presente a:felice c:che v:venire:voi' },
+  { tense: 'congiuntivo_passato', why: FEAR + DONE, en: 'I am afraid that she did not understand.', it: 'v:avere:io:presente n:paura c:che r:non v:capire:lei' },
+  { tense: 'congiuntivo_passato', why: JUDGEMENT + DONE, en: 'It is possible that he took the bus.', it: 'I:essere:lui:presente a:possibile c:che v:prendere:lui d:l\' n:autobus' },
+
+  // ---------- Congiuntivo Imperfetto ----------
+  { tense: 'congiuntivo_imperfetto', why: OPINION + THEN, en: 'I thought that he was very intelligent.', it: 'v:pensare:io:imperfetto c:che v:essere:lui r:molto a:intelligente' },
+  { tense: 'congiuntivo_imperfetto', why: OPINION + THEN, en: 'She believed that I had a dog.', it: 'v:credere:lei:imperfetto c:che v:avere:io d:un n:cane' },
+  { tense: 'congiuntivo_imperfetto', why: HOPE + THEN, en: 'We were hoping that they were well.', it: 'v:sperare:noi:imperfetto c:che v:stare:loro r:bene' },
+  { tense: 'congiuntivo_imperfetto', why: WISH + THEN, en: 'I wanted you to come to the party.', it: 'v:volere:io:imperfetto c:che v:venire:tu p:alla n:festa' },
+  { tense: 'congiuntivo_imperfetto', why: WISH + THEN, en: 'I would like you all to speak slowly.', it: 'v:volere:io:condizionale_presente c:che v:parlare:voi r:lentamente' },
+  { tense: 'congiuntivo_imperfetto', why: JUDGEMENT + THEN, en: 'It was important that we took the train.', it: 'I:essere:lui:imperfetto a:importante c:che v:prendere:noi d:il n:treno' },
+  { tense: 'congiuntivo_imperfetto', why: IF, en: 'If I had time, I would read many books.', it: 'c:se v:avere:io n:tempo , v:leggere:io:condizionale_presente a:molti n:libri',
+    alt: ['v:leggere:io:condizionale_presente a:molti n:libri c:se v:avere:io n:tempo'] },
+  { tense: 'congiuntivo_imperfetto', why: IF, en: 'If you were here, I would be very happy.', it: 'c:se v:essere:tu r:qui , v:essere:io:condizionale_presente r:molto a:felice',
+    alt: ['v:essere:io:condizionale_presente r:molto a:felice c:se v:essere:tu r:qui'] },
+  { tense: 'congiuntivo_imperfetto', why: IF, en: 'If we went to Italy, we would eat pizza every day.', it: 'c:se v:andare:noi p:in n:Italia , v:mangiare:noi:condizionale_presente d:la n:pizza a:ogni n:giorno',
+    alt: ['c:se v:andare:noi p:in n:Italia , v:mangiare:noi:condizionale_presente n:pizza a:ogni n:giorno', 'v:mangiare:noi:condizionale_presente d:la n:pizza a:ogni n:giorno c:se v:andare:noi p:in n:Italia', 'v:mangiare:noi:condizionale_presente n:pizza a:ogni n:giorno c:se v:andare:noi p:in n:Italia'] },
+  { tense: 'congiuntivo_imperfetto', why: AS_IF, en: 'She speaks as if she knew the answer.', it: 'v:parlare:lei:presente c:come_se v:sapere:lei d:la n:risposta' },
+
+  // ---------- Congiuntivo Trapassato ----------
+  { tense: 'congiuntivo_trapassato', why: OPINION + BEFORE_THEN, en: 'I thought that they had eaten.', it: 'v:pensare:io:imperfetto c:che v:mangiare:loro' },
+  { tense: 'congiuntivo_trapassato', why: OPINION + BEFORE_THEN, en: 'He thought that I had gone out.', it: 'v:pensare:lui:imperfetto c:che v:uscire:io' },
+  { tense: 'congiuntivo_trapassato', why: OPINION + BEFORE_THEN, en: 'I thought that you all had arrived late.', it: 'v:pensare:io:imperfetto c:che v:arrivare:voi r:tardi' },
+  { tense: 'congiuntivo_trapassato', why: DOUBT + BEFORE_THEN, en: 'I didn\'t believe that she had written that letter.', it: 'r:non v:credere:io:imperfetto c:che v:scrivere:lei a:quella n:lettera' },
+  { tense: 'congiuntivo_trapassato', why: HOPE + BEFORE_THEN, en: 'We were hoping that you had found the keys.', it: 'v:sperare:noi:imperfetto c:che v:trovare:tu d:le n:chiavi' },
+  { tense: 'congiuntivo_trapassato', why: FEAR + BEFORE_THEN, en: 'I was afraid that he had not understood.', it: 'v:avere:io:imperfetto n:paura c:che r:non v:capire:lui' },
+  { tense: 'congiuntivo_trapassato', why: JUDGEMENT + BEFORE_THEN, en: 'It was possible that they had taken the wrong train.', it: 'I:essere:lui:imperfetto a:possibile c:che v:prendere:loro d:il n:treno a:sbagliato' },
+  { tense: 'congiuntivo_trapassato', why: AS_IF, en: 'She was speaking as if she had seen everything.', it: 'v:parlare:lei:imperfetto c:come_se v:vedere:lei n:tutto' },
 
   // ---------- Imperativo ----------
   { tense: 'imperativo', en: 'Eat the apple! (to one friend)', it: 'v:mangiare:tu d:la n:mela' },

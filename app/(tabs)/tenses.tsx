@@ -36,7 +36,7 @@ export default function TensesScreen() {
     const verb = VERBS.find((v) => v.infinitive === verbName);
     if (!verb) return null;
 
-    const conjugation = verb.tenses[tenseId as any];
+    const conjugation = verb.tenses[tenseId as keyof typeof verb.tenses];
     if (!conjugation) return null;
 
     return { verb, conjugation };
@@ -47,7 +47,7 @@ export default function TensesScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 108 },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -98,6 +98,17 @@ export default function TensesScreen() {
                       {tense.when}
                     </Text>
                   </View>
+
+                  {tense.trigger && (
+                    <View style={styles.section}>
+                      <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                        Signal words
+                      </Text>
+                      <Text style={[styles.sectionText, { color: theme.tabIconDefault }]}>
+                        {tense.trigger}
+                      </Text>
+                    </View>
+                  )}
 
                   {/* Formation */}
                   {tense.formation && (
@@ -187,7 +198,8 @@ function ConjugationTable({
   conjugation: any;
   theme: typeof Colors.light | typeof Colors.dark;
 }) {
-  const pronouns = ["io", "tu", "lui", "lei", "noi", "voi", "loro"];
+  // One label per row; lui and lei share a form.
+  const pronouns = ["io", "tu", "lui/lei", "noi", "voi", "loro"];
   const keys = ["io", "tu", "lui", "noi", "voi", "loro"] as const;
 
   return (

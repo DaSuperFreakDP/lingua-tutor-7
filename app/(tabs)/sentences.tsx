@@ -16,13 +16,15 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Speech from "expo-speech";
 import Colors from "@/constants/colors";
-import { TENSE_NAMES, TenseId } from "@/lib/italian-data";
+import { TENSE_NAMES, TENSE_ORDER, TenseId, isSubjunctive } from "@/lib/italian-data";
 import { SENTENCES, SentenceExercise } from "@/lib/sentence-data";
 import {
   Word,
   CATEGORY_LABELS,
   getVerb,
-  parseWords,
+  modelWords,
+  pickerTenses,
+  mistakeHints,
   verbOptions,
   modelSentence,
   isCorrectSentence,
@@ -33,8 +35,15 @@ import { translateConjugation, capitalizeFirst } from "@/lib/english-translation
 import { checkAndRecordStudyDay } from "@/lib/progress-storage";
 import StreakBanner from "@/components/StreakBanner";
 
-// Only tenses that have sentences, in the order they appear in the sentence list.
-const SENTENCE_TENSES: TenseId[] = Array.from(new Set(SENTENCES.map(s => s.tense)));
+// Only tenses that have sentences, in the app's usual order.
+const SENTENCE_TENSES: TenseId[] = TENSE_ORDER.filter(t => SENTENCES.some(s => s.tense === t));
+const SUBJUNCTIVE_TENSES = SENTENCE_TENSES.filter(isSubjunctive);
+
+/** "(that) he is" for most verbs, "it is" for impersonal ones. */
+function verbMeaning(word: Word): string {
+  const meaning = translateConjugation(getVerb(word.verbId!), word.tense!, word.person!);
+  return word.subject === "impersonal" ? meaning.replace(/^(that )?he /, "$1it ") : meaning;
+}
 
 type CheckState = "building" | "correct" | "wrong" | "revealed";
 
@@ -54,6 +63,7 @@ function newDeck(tenses: Set<TenseId>, avoidFirst?: SentenceExercise): Deck {
 interface PickerTarget {
   verbId: string;
   position: number | null;
+  tense: TenseId;
 }
 
 export default function SentencesScreen() {
@@ -103,6 +113,11 @@ export default function SentencesScreen() {
   };
 
   const toggleTense = (tense: TenseId) => {
+    // With everything on, tapping a tense practises just that one.
+    if (selectedTenses.size === SENTENCE_TENSES.length) {
+      applyTenses(new Set([tense]));
+      return;
+    }
     const next = new Set(selectedTenses);
     if (next.has(tense)) {
       if (next.size === 1) return;
@@ -116,7 +131,8 @@ export default function SentencesScreen() {
   const tapBankWord = (word: Word) => {
     if (answered) return;
     Haptics.selectionAsync();
-    if (word.category === "verb") setPicker({ verbId: word.verbId!, position: null });
+    // The picker always opens on the first tense, so it doesn't give the answer away.
+    if (word.category === "verb") setPicker({ verbId: word.verbId!, position: null, tense: pickerTenses(exercise)[0] });
     else setPlaced(p => [...p, word]);
   };
 
@@ -124,7 +140,7 @@ export default function SentencesScreen() {
     if (answered) return;
     Haptics.selectionAsync();
     const word = placed[position];
-    if (word.category === "verb") setPicker({ verbId: word.verbId!, position });
+    if (word.category === "verb") setPicker({ verbId: word.verbId!, position, tense: word.tense! });
     else setPlaced(p => p.filter((_, i) => i !== position));
   };
 
@@ -176,7 +192,9 @@ export default function SentencesScreen() {
 
   const feedbackColor = state === "correct" ? Colors.palette.success : state === "wrong" ? Colors.palette.error : Colors.palette.gold;
   const feedbackBackground = state === "correct" ? Colors.palette.successLight : state === "wrong" ? Colors.palette.errorLight : Colors.palette.gold + "22";
-  const expectedVerbs = parseWords(exercise.it, exercise.tense).filter(w => w.category === "verb");
+  const expectedVerbs = modelWords(exercise).filter(w => w.category === "verb");
+  const hints = state === "wrong" ? mistakeHints(exercise, placed) : [];
+  const tenseTabs = pickerTenses(exercise);
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -209,6 +227,12 @@ export default function SentencesScreen() {
           >
             <Text style={[styles.filterText, { color: theme.tint }]}>All</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterChip, { borderColor: theme.border }]}
+            onPress={() => applyTenses(new Set(SUBJUNCTIVE_TENSES))}
+          >
+            <Text style={[styles.filterText, { color: theme.tint }]}>All Congiuntivo</Text>
+          </TouchableOpacity>
           {SENTENCE_TENSES.map(tense => {
             const on = selectedTenses.has(tense);
             return (
@@ -227,11 +251,18 @@ export default function SentencesScreen() {
           <View style={[styles.tensePill, { backgroundColor: Colors.palette.wine + "18" }]}>
             <Text style={[styles.tensePillText, { color: Colors.palette.wine }]}>{TENSE_NAMES[exercise.tense]}</Text>
           </View>
+          {exercise.context && (
+            <Text style={[styles.context, { color: Colors.palette.gold }]}>{exercise.context}</Text>
+          )}
           <Text style={[styles.prompt, { color: theme.text }]}>{exercise.en}</Text>
+          {isSubjunctive(exercise.tense) && (
+            <Text style={[styles.headerSub, { color: theme.textMuted }]}>
+              Build both parts, including the connector. Choose each verb's tense and form.
+            </Text>
+          )}
         </View>
 
         <View style={[styles.answerBox, { backgroundColor: theme.card, borderColor: answered ? feedbackColor : theme.border }]}>
-          {exercise.lead && <Text style={[styles.lead, { color: theme.textSecondary }]}>{exercise.lead}</Text>}
           {placed.map((word, i) => (
             <TouchableOpacity
               key={`${i}-${word.text}`}
@@ -260,11 +291,17 @@ export default function SentencesScreen() {
                 {state === "correct" ? "Perfetto!" : "Correct answer:"}
               </Text>
               <Text style={[styles.feedbackSentence, { color: feedbackColor }]}>{modelSentence(exercise)}</Text>
+              {hints.map(hint => (
+                <Text key={hint} style={[styles.feedbackHint, { color: feedbackColor }]}>{hint}</Text>
+              ))}
               {expectedVerbs.map((word, i) => (
                 <Text key={i} style={[styles.feedbackSub, { color: feedbackColor }]}>
-                  {capitalizeFirst(word.text)} ({getVerb(word.verbId!).infinitive}): "{translateConjugation(getVerb(word.verbId!), exercise.tense, word.person!)}"
+                  {capitalizeFirst(word.text)} ({getVerb(word.verbId!).infinitive}, {TENSE_NAMES[word.tense!]}): "{verbMeaning(word)}"
                 </Text>
               ))}
+              {exercise.why && (
+                <Text style={[styles.feedbackWhy, { color: feedbackColor }]}>{exercise.why}</Text>
+              )}
             </View>
             <TouchableOpacity onPress={() => speak(modelSentence(exercise))} accessibilityLabel="Play sentence">
               <Ionicons name="volume-high-outline" size={20} color={feedbackColor} />
@@ -334,19 +371,41 @@ export default function SentencesScreen() {
               <View style={styles.sheetHeader}>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.sheetTitle, { color: theme.text }]}>{getVerb(picker.verbId).infinitive}</Text>
-                  <Text style={[styles.headerSub, { color: theme.textMuted }]}>{TENSE_NAMES[exercise.tense]} · choose the correct form</Text>
+                  <Text style={[styles.headerSub, { color: theme.textMuted }]}>
+                    {tenseTabs.length > 1 ? "Choose the tense, then the form" : `${TENSE_NAMES[picker.tense]} · choose the correct form`}
+                  </Text>
                 </View>
                 <TouchableOpacity onPress={() => setPicker(null)} style={[styles.roundBtn, { backgroundColor: theme.backgroundSecondary }]}>
                   <Ionicons name="close" size={18} color={theme.text} />
                 </TouchableOpacity>
               </View>
-              <ScrollView style={styles.optionList} showsVerticalScrollIndicator persistentScrollbar>
-                {verbOptions(getVerb(picker.verbId), exercise.tense).map(option => (
+              {tenseTabs.length > 1 && (
+                <View style={styles.chipRow}>
+                  {tenseTabs.map(tense => {
+                    const on = picker.tense === tense;
+                    return (
+                      <TouchableOpacity
+                        key={tense}
+                        testID="tense-tab"
+                        accessibilityState={{ selected: on }}
+                        style={[styles.filterChip, { backgroundColor: on ? Colors.palette.wine : theme.backgroundSecondary, borderColor: on ? Colors.palette.wine : theme.border }]}
+                        onPress={() => { setPicker({ ...picker, tense }); Haptics.selectionAsync(); }}
+                      >
+                        <Text style={[styles.filterText, { color: on ? "#FFF" : theme.text }]}>
+                          {TENSE_NAMES[tense].replace("Congiuntivo", "Cong.")}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+              <ScrollView key={picker.tense} style={styles.optionList} showsVerticalScrollIndicator persistentScrollbar>
+                {verbOptions(getVerb(picker.verbId), picker.tense).map(option => (
                   <TouchableOpacity
                     key={option.person}
                     testID="verb-option"
                     style={[styles.option, { borderBottomColor: theme.separator }]}
-                    onPress={() => chooseForm({ text: option.form, category: "verb", verbId: picker.verbId, person: option.person })}
+                    onPress={() => chooseForm({ text: option.form, category: "verb", verbId: picker.verbId, person: option.person, tense: picker.tense })}
                   >
                     <Text style={[styles.optionText, { color: theme.text }]}>{option.form}</Text>
                   </TouchableOpacity>
@@ -383,7 +442,7 @@ const styles = StyleSheet.create({
   tensePillText: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.3 },
   prompt: { fontSize: 21, lineHeight: 29, fontFamily: "Inter_600SemiBold" },
   answerBox: { minHeight: 70, borderRadius: 14, borderWidth: 2, borderStyle: "dashed", padding: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  lead: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  context: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   placeholder: { fontSize: 14, fontFamily: "Inter_400Regular" },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, borderWidth: 1 },
   chipText: { fontSize: 16, fontFamily: "Inter_500Medium" },
@@ -394,6 +453,8 @@ const styles = StyleSheet.create({
   feedbackTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   feedbackSentence: { fontSize: 18, fontFamily: "Inter_700Bold" },
   feedbackSub: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  feedbackHint: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  feedbackWhy: { fontSize: 13, lineHeight: 19, fontFamily: "Inter_400Regular", marginTop: 4 },
   btnRow: { flexDirection: "row", gap: 10 },
   iconBtn: { width: 54, height: 54, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1 },
   mainBtn: { flex: 1, height: 54, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
@@ -403,8 +464,8 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 18, gap: 10 },
   sheetHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
   sheetTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  // Shows about five and a half rows, so it is clear the list scrolls.
-  optionList: { maxHeight: 286 },
+  // Shows about four and a half rows, so it is clear the list scrolls.
+  optionList: { maxHeight: 234 },
   option: { height: 52, alignItems: "center", justifyContent: "center", borderBottomWidth: 1 },
   optionText: { fontSize: 18, fontFamily: "Inter_500Medium" },
   removeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10 },

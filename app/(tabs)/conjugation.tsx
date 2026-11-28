@@ -29,6 +29,8 @@ import {
   PRONOUNS,
   PRONOUN_KEYS,
   TENSE_NAMES,
+  TENSE_ORDER,
+  isSubjunctive,
   TenseId,
   Pronoun,
 } from "@/lib/italian-data";
@@ -44,18 +46,9 @@ import {
   setConjugationMode,
 } from "@/lib/progress-storage";
 import { answersMatch } from "@/lib/utils";
+import { ALTERNATE_FORMS } from "@/lib/extra-tenses";
 import { translateConjugation, capitalizeFirst } from "@/lib/english-translation";
 import StreakBanner from "@/components/StreakBanner";
-
-const TENSE_ORDER: TenseId[] = [
-  'presente',
-  'passato_prossimo',
-  'imperfetto',
-  'futuro_semplice',
-  'condizionale_presente',
-  'congiuntivo_presente',
-  'imperativo',
-];
 
 const COUNT_OPTIONS = [10, 20, 50, 100] as const;
 type CountOption = typeof COUNT_OPTIONS[number];
@@ -506,18 +499,16 @@ export default function ConjugationScreen() {
     Keyboard.dismiss();
     await handleFirstActivity();
     
-    let correct = answersMatch(input, currentQ.answer);
-    
-    // In English mode, also accept pronoun + conjugation (e.g., "io sono" when answer is "sono")
-    if (!correct && mode === 'english') {
-      const inputLower = input.trim().toLowerCase();
-      const answerLower = currentQ.answer.toLowerCase();
-      // Check if user answered with "pronoun conjugation" pattern
-      const withPronoun = `${currentQ.pronoun} ${answerLower}`;
-      if (inputLower === withPronoun || answersMatch(inputLower, withPronoun)) {
-        correct = true;
-      }
+    // In the subjunctive, "che" may be typed too: "che loro siano"
+    const subjunctive = isSubjunctive(currentQ.tense);
+    let typed = input.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (subjunctive) typed = typed.replace(/^che /, '');
+    // The pronoun is also accepted in English mode and in the subjunctive
+    if ((mode === 'english' || subjunctive) && typed.startsWith(`${currentQ.pronoun} `)) {
+      typed = typed.slice(currentQ.pronoun.length + 1);
     }
+    const alternate = ALTERNATE_FORMS[currentQ.verb.id]?.[currentQ.tense]?.[PRONOUN_KEYS[currentQ.pronoun]];
+    const correct = answersMatch(typed, currentQ.answer) || (!!alternate && answersMatch(typed, alternate));
     
     if (correct) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -581,6 +572,9 @@ export default function ConjugationScreen() {
   if (!currentQ) return null;
 
   const translation = translateConjugation(currentQ.verb, currentQ.tense, currentQ.pronoun);
+  const shownAnswer = capitalizeFirst(
+    isSubjunctive(currentQ.tense) ? `che ${currentQ.pronoun} ${currentQ.answer}` : currentQ.answer,
+  );
   const progressPct = queue.length > 0 ? (queueIdx / queue.length) * 100 : 0;
 
   return (
@@ -635,7 +629,7 @@ export default function ConjugationScreen() {
               <Text style={[styles.verbItalian, { color: theme.text }]}>{currentQ.verb.infinitive}</Text>
               <View style={styles.promptRow}>
                 <View style={[styles.pronounBubble, { backgroundColor: Colors.palette.gold + "22" }]}>
-                  <Text style={[styles.pronounText, { color: Colors.palette.gold }]}>{currentQ.pronoun}</Text>
+                  <Text style={[styles.pronounText, { color: Colors.palette.gold }]}>{isSubjunctive(currentQ.tense) ? `che ${currentQ.pronoun}` : currentQ.pronoun}</Text>
                 </View>
                 <Text style={[styles.blankLine, { color: theme.border }]}>_______________</Text>
               </View>
@@ -676,7 +670,7 @@ export default function ConjugationScreen() {
           <View style={[styles.feedbackBox, { backgroundColor: Colors.palette.successLight }]}>
             <Ionicons name="checkmark-circle" size={20} color={Colors.palette.success} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.feedbackText, styles.feedbackStacked, { color: Colors.palette.success }]}>Perfetto! {capitalizeFirst(currentQ.answer)}</Text>
+              <Text style={[styles.feedbackText, styles.feedbackStacked, { color: Colors.palette.success }]}>Perfetto! {shownAnswer}</Text>
               <Text style={[styles.feedbackTranslation, { color: Colors.palette.success }]}>"{translation}"</Text>
             </View>
           </View>
@@ -685,7 +679,7 @@ export default function ConjugationScreen() {
           <View style={[styles.feedbackBox, { backgroundColor: Colors.palette.errorLight }]}>
             <Ionicons name="close-circle" size={20} color={Colors.palette.error} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.feedbackText, styles.feedbackStacked, { color: Colors.palette.error }]}>Answer: {capitalizeFirst(currentQ.answer)}</Text>
+              <Text style={[styles.feedbackText, styles.feedbackStacked, { color: Colors.palette.error }]}>Answer: {shownAnswer}</Text>
               <Text style={[styles.feedbackTranslation, { color: Colors.palette.error }]}>"{translation}"</Text>
               <Text style={[styles.feedbackSub, { color: Colors.palette.error }]}>You wrote: "{input}"</Text>
             </View>
@@ -695,7 +689,7 @@ export default function ConjugationScreen() {
           <View style={[styles.feedbackBox, { backgroundColor: Colors.palette.gold + "22" }]}>
             <Ionicons name="eye-outline" size={20} color={Colors.palette.gold} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.feedbackText, styles.feedbackStacked, { color: Colors.palette.gold }]}>Answer: {capitalizeFirst(currentQ.answer)}</Text>
+              <Text style={[styles.feedbackText, styles.feedbackStacked, { color: Colors.palette.gold }]}>Answer: {shownAnswer}</Text>
               <Text style={[styles.feedbackTranslation, { color: Colors.palette.gold }]}>"{translation}"</Text>
             </View>
           </View>

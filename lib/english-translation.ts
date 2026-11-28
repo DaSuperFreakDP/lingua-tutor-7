@@ -37,6 +37,9 @@ const ENGLISH_VERBS: Record<string, EnglishVerb> = {
   cercare: { base: 'look for', third: 'looks for', past: 'looked for', participle: 'looked for', ing: 'looking for' },
   trovare: { base: 'find', third: 'finds', past: 'found', participle: 'found', ing: 'finding' },
   mettere: { base: 'put', third: 'puts', past: 'put', participle: 'put', ing: 'putting' },
+  pensare: { base: 'think', third: 'thinks', past: 'thought', participle: 'thought', ing: 'thinking' },
+  credere: { base: 'believe', third: 'believes', past: 'believed', participle: 'believed', stative: true },
+  sperare: { base: 'hope', third: 'hopes', past: 'hoped', participle: 'hoped', ing: 'hoping' },
   arrivare: { base: 'arrive', third: 'arrives', past: 'arrived', participle: 'arrived', ing: 'arriving' },
 };
 
@@ -91,6 +94,21 @@ export function translateConjugation(verb: Verb, tense: TenseId, pronoun: Pronou
 
     case 'congiuntivo_presente':
       return `that ${subject} ${present}`;
+
+    case 'passato_remoto':
+      return `${subject} ${past}`;
+
+    case 'congiuntivo_passato':
+      return `that ${subject} ${isThird ? 'has' : 'have'} ${english.participle}`;
+
+    case 'congiuntivo_imperfetto':
+      if (isBe) return `that ${subject} were`;
+      if (isAble) return `that ${subject} could`;
+      if (english.stative || !english.ing) return `that ${subject} ${english.past}`;
+      return `that ${subject} ${english.past} / were ${english.ing}`;
+
+    case 'congiuntivo_trapassato':
+      return `that ${subject} had ${english.participle}`;
 
     case 'imperativo':
       // In the imperative, the lui/lei form is also the polite "Lei" command.

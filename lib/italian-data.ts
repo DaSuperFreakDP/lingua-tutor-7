@@ -1,3 +1,5 @@
+import { addExtraTenses } from './extra-tenses';
+
 export type WordType = 'noun' | 'verb' | 'adjective' | 'adverb';
 
 export interface Flashcard {
@@ -27,7 +29,11 @@ export type TenseId =
   | 'futuro_semplice'
   | 'condizionale_presente'
   | 'congiuntivo_presente'
-  | 'imperativo';
+  | 'imperativo'
+  | 'passato_remoto'
+  | 'congiuntivo_passato'
+  | 'congiuntivo_imperfetto'
+  | 'congiuntivo_trapassato';
 
 export interface Verb {
   id: string;
@@ -788,7 +794,58 @@ export const VERBS: Verb[] = [
       imperativo: { io: '-', tu: 'arriva', lui: 'arrivi', noi: 'arriviamo', voi: 'arrivate', loro: 'arrivino' },
     },
   },
+  {
+    id: 'pensare',
+    infinitive: 'pensare',
+    english: 'to think',
+    type: 'regular-are',
+    auxiliary: 'avere',
+    tenses: {
+      presente: { io: 'penso', tu: 'pensi', lui: 'pensa', noi: 'pensiamo', voi: 'pensate', loro: 'pensano' },
+      passato_prossimo: { io: 'ho pensato', tu: 'hai pensato', lui: 'ha pensato', noi: 'abbiamo pensato', voi: 'avete pensato', loro: 'hanno pensato' },
+      imperfetto: { io: 'pensavo', tu: 'pensavi', lui: 'pensava', noi: 'pensavamo', voi: 'pensavate', loro: 'pensavano' },
+      futuro_semplice: { io: 'penserò', tu: 'penserai', lui: 'penserà', noi: 'penseremo', voi: 'penserete', loro: 'penseranno' },
+      condizionale_presente: { io: 'penserei', tu: 'penseresti', lui: 'penserebbe', noi: 'penseremmo', voi: 'pensereste', loro: 'penserebbero' },
+      congiuntivo_presente: { io: 'pensi', tu: 'pensi', lui: 'pensi', noi: 'pensiamo', voi: 'pensiate', loro: 'pensino' },
+      imperativo: { io: '-', tu: 'pensa', lui: 'pensi', noi: 'pensiamo', voi: 'pensate', loro: 'pensino' },
+    },
+  },
+  {
+    id: 'credere',
+    infinitive: 'credere',
+    english: 'to believe',
+    type: 'regular-ere',
+    auxiliary: 'avere',
+    tenses: {
+      presente: { io: 'credo', tu: 'credi', lui: 'crede', noi: 'crediamo', voi: 'credete', loro: 'credono' },
+      passato_prossimo: { io: 'ho creduto', tu: 'hai creduto', lui: 'ha creduto', noi: 'abbiamo creduto', voi: 'avete creduto', loro: 'hanno creduto' },
+      imperfetto: { io: 'credevo', tu: 'credevi', lui: 'credeva', noi: 'credevamo', voi: 'credevate', loro: 'credevano' },
+      futuro_semplice: { io: 'crederò', tu: 'crederai', lui: 'crederà', noi: 'crederemo', voi: 'crederete', loro: 'crederanno' },
+      condizionale_presente: { io: 'crederei', tu: 'crederesti', lui: 'crederebbe', noi: 'crederemmo', voi: 'credereste', loro: 'crederebbero' },
+      congiuntivo_presente: { io: 'creda', tu: 'creda', lui: 'creda', noi: 'crediamo', voi: 'crediate', loro: 'credano' },
+      imperativo: { io: '-', tu: 'credi', lui: 'creda', noi: 'crediamo', voi: 'credete', loro: 'credano' },
+    },
+  },
+  {
+    id: 'sperare',
+    infinitive: 'sperare',
+    english: 'to hope',
+    type: 'regular-are',
+    auxiliary: 'avere',
+    tenses: {
+      presente: { io: 'spero', tu: 'speri', lui: 'spera', noi: 'speriamo', voi: 'sperate', loro: 'sperano' },
+      passato_prossimo: { io: 'ho sperato', tu: 'hai sperato', lui: 'ha sperato', noi: 'abbiamo sperato', voi: 'avete sperato', loro: 'hanno sperato' },
+      imperfetto: { io: 'speravo', tu: 'speravi', lui: 'sperava', noi: 'speravamo', voi: 'speravate', loro: 'speravano' },
+      futuro_semplice: { io: 'spererò', tu: 'spererai', lui: 'spererà', noi: 'spereremo', voi: 'spererete', loro: 'spereranno' },
+      condizionale_presente: { io: 'spererei', tu: 'spereresti', lui: 'spererebbe', noi: 'spereremmo', voi: 'sperereste', loro: 'spererebbero' },
+      congiuntivo_presente: { io: 'speri', tu: 'speri', lui: 'speri', noi: 'speriamo', voi: 'speriate', loro: 'sperino' },
+      imperativo: { io: '-', tu: 'spera', lui: 'speri', noi: 'speriamo', voi: 'sperate', loro: 'sperino' },
+    },
+  },
 ];
+
+// Passato remoto and the other congiuntivo tenses live in extra-tenses.ts
+addExtraTenses(VERBS);
 
 export const PRONOUNS = ['io', 'tu', 'lui', 'lei', 'noi', 'voi', 'loro'] as const;
 
@@ -808,11 +865,22 @@ export const TENSE_NAMES: Record<TenseId, string> = {
   presente: 'Presente',
   passato_prossimo: 'Passato Prossimo',
   imperfetto: 'Imperfetto',
+  passato_remoto: 'Passato Remoto',
   futuro_semplice: 'Futuro Semplice',
   condizionale_presente: 'Condizionale',
-  congiuntivo_presente: 'Congiuntivo',
+  congiuntivo_presente: 'Congiuntivo Presente',
+  congiuntivo_passato: 'Congiuntivo Passato',
+  congiuntivo_imperfetto: 'Congiuntivo Imperfetto',
+  congiuntivo_trapassato: 'Congiuntivo Trapassato',
   imperativo: 'Imperativo',
 };
+
+/** The order tenses are listed in throughout the app. */
+export const TENSE_ORDER = Object.keys(TENSE_NAMES) as TenseId[];
+
+export function isSubjunctive(tense: TenseId): boolean {
+  return tense.startsWith('congiuntivo');
+}
 
 export const TENSE_INFO: TenseInfo[] = [
   {
@@ -852,6 +920,19 @@ export const TENSE_INFO: TenseInfo[] = [
     formation: 'Root + -avo, -evo, -ivo endings.',
   },
   {
+    id: 'passato_remoto',
+    name: 'Remote Past',
+    italianName: 'Passato Remoto',
+    when: 'Finished events that feel cut off from the present: history, biographies, novels, fairy tales and things from long ago.\nIn everyday conversation, especially in northern Italy, people usually use the passato prossimo instead. You will hear the passato remoto in speech more in parts of southern Italy, and you will read it often.',
+    trigger: 'nel 1492, molti anni fa, quel giorno, c\'era una volta (in the events of the story)',
+    examples: [
+      { italian: 'Dante scrisse la Divina Commedia.', english: 'Dante wrote the Divine Comedy.' },
+      { italian: 'Nel 1492 Colombo arrivò in America.', english: 'In 1492 Columbus arrived in America.' },
+      { italian: 'La principessa bevve la pozione.', english: 'The princess drank the potion.' },
+    ],
+    formation: '-are: -ai, -asti, -ò, -ammo, -aste, -arono\n-ere: -ei or -etti, -esti, -é or -ette, -emmo, -este, -erono or -ettero\n-ire: -ii, -isti, -ì, -immo, -iste, -irono\nMany -ere verbs are irregular only for io, lui/lei and loro (presi, prese, presero).',
+  },
+  {
     id: 'futuro_semplice',
     name: 'Simple Future',
     italianName: 'Futuro Semplice',
@@ -877,15 +958,55 @@ export const TENSE_INFO: TenseInfo[] = [
   },
   {
     id: 'congiuntivo_presente',
-    name: 'Subjunctive',
-    italianName: 'Congiuntivo',
-    when: 'Expressions of doubt, desire, possibility, or after certain verbs.',
+    name: 'Present Subjunctive',
+    italianName: 'Congiuntivo Presente',
+    when: 'The subjunctive usually comes in a second part of the sentence, after "che" or another connector, when the first part expresses an opinion, doubt, wish, hope, feeling or judgement.\nUse the present subjunctive when the first verb is in the present and the second action happens now or later.\nFor a certainty, use the normal (indicative) tense: "So che è vero" (I know it is true), but "Penso che sia vero".\nWhen both verbs have the same subject, Italian usually uses "di" + infinitive: "Penso di uscire" (I think I will go out).',
+    trigger: 'penso che, credo che, spero che, voglio che, ho paura che, è importante che, è possibile che, benché, affinché, prima che',
     examples: [
       { italian: 'Credo che sia vero.', english: 'I believe it is true.' },
       { italian: 'Voglio che tu parli italiano.', english: 'I want you to speak Italian.' },
-      { italian: 'È importante che studiamo.', english: 'It\'s important that we study.' },
+      { italian: 'Benché sia tardi, usciamo.', english: 'Although it is late, we are going out.' },
     ],
-    formation: 'Specific conjugations for each verb type and person.',
+    formation: 'first part + che + (subject) + subjunctive\n-are: -i, -i, -i, -iamo, -iate, -ino\n-ere and -ire: -a, -a, -a, -iamo, -iate, -ano\nio, tu and lui/lei share one form, so add the pronoun when the subject is unclear.',
+  },
+  {
+    id: 'congiuntivo_passato',
+    name: 'Past Subjunctive',
+    italianName: 'Congiuntivo Passato',
+    when: 'The first verb is in the present, and the action after "che" has already happened.',
+    trigger: 'penso che, credo che, spero che, sono felice che, ho paura che, è possibile che',
+    examples: [
+      { italian: 'Penso che abbia capito.', english: 'I think he has understood.' },
+      { italian: 'Spero che tu abbia dormito bene.', english: 'I hope you slept well.' },
+      { italian: 'È possibile che siano arrivati.', english: 'It is possible that they have arrived.' },
+    ],
+    formation: 'present subjunctive of avere or essere (abbia / sia) + past participle\nWith essere, the participle agrees with the subject.',
+  },
+  {
+    id: 'congiuntivo_imperfetto',
+    name: 'Imperfect Subjunctive',
+    italianName: 'Congiuntivo Imperfetto',
+    when: 'The first verb is in the past or the conditional, and the action after "che" happens at the same time or later.\nIt is also used for imaginary or unlikely "if" situations (se + congiuntivo imperfetto, then condizionale), and after "come se" (as if), even when the other verb is in the present.',
+    trigger: 'pensavo che, speravo che, volevo che, vorrei che, se, come se',
+    examples: [
+      { italian: 'Pensavo che fosse a casa.', english: 'I thought she was at home.' },
+      { italian: 'Vorrei che tu venissi.', english: 'I would like you to come.' },
+      { italian: 'Se avessi tempo, leggerei molti libri.', english: 'If I had time, I would read many books.' },
+    ],
+    formation: '-ssi, -ssi, -sse, -ssimo, -ste, -ssero (parlassi, credessi, dormissi)\nIrregular: essere (fossi), dare (dessi), stare (stessi), fare (facessi), dire (dicessi), bere (bevessi)',
+  },
+  {
+    id: 'congiuntivo_trapassato',
+    name: 'Pluperfect Subjunctive',
+    italianName: 'Congiuntivo Trapassato',
+    when: 'The first verb is in the past, and the action after "che" had already happened before it.\nIt is also used after "come se" and in "if" sentences about the past. Those usually continue with the past conditional, which is not in this app yet.',
+    trigger: 'pensavo che, speravo che, avevo paura che, come se, se',
+    examples: [
+      { italian: 'Pensavo che avessero mangiato.', english: 'I thought they had eaten.' },
+      { italian: 'Speravo che tu avessi capito.', english: 'I hoped you had understood.' },
+      { italian: 'Parlava come se avesse visto tutto.', english: 'She spoke as if she had seen everything.' },
+    ],
+    formation: 'avessi / fossi + past participle\nWith essere, the participle agrees with the subject.',
   },
   {
     id: 'imperativo',

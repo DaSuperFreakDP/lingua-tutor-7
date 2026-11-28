@@ -1,35 +1,52 @@
-import { VERBS, PRONOUNS, PRONOUN_KEYS, Pronoun, TenseId, Verb } from './italian-data';
+import { VERBS, PRONOUNS, PRONOUN_KEYS, TENSE_NAMES, Pronoun, TenseId, Verb, isSubjunctive } from './italian-data';
 import { SENTENCES, SentenceExercise } from './sentence-data';
 
-export type WordCategory = 'verb' | 'noun' | 'adjective' | 'adverb' | 'preposition' | 'article' | 'pronoun';
+export type WordCategory =
+  'verb' | 'connector' | 'noun' | 'adjective' | 'adverb' | 'preposition' | 'article' | 'pronoun' | 'punctuation';
 
 export interface Word {
   text: string;
   category: WordCategory;
   verbId?: string;
   person?: Pronoun;
+  tense?: TenseId;
+  /** Set when no subject pronoun can be added to this verb. */
+  subject?: 'named' | 'impersonal';
 }
 
-export const CATEGORY_ORDER: WordCategory[] = ['verb', 'noun', 'adjective', 'adverb', 'preposition', 'article', 'pronoun'];
+export const CATEGORY_ORDER: WordCategory[] =
+  ['verb', 'connector', 'noun', 'adjective', 'adverb', 'preposition', 'article', 'pronoun'];
 
 export const CATEGORY_LABELS: Record<WordCategory, string> = {
   verb: 'Verbs (tap to conjugate)',
+  connector: 'Connectors',
   noun: 'Nouns',
   adjective: 'Adjectives',
   adverb: 'Adverbs',
   preposition: 'Prepositions',
   article: 'Articles',
   pronoun: 'Subject pronouns (optional)',
+  punctuation: '',
 };
 
 // How many choices each group shows (always at least 2 more than the sentence needs).
 const MIN_CHOICES: Record<WordCategory, number> = {
-  verb: 4, noun: 5, adjective: 4, adverb: 4, preposition: 4, article: 5, pronoun: 3,
+  verb: 4, connector: 4, noun: 5, adjective: 4, adverb: 4, preposition: 4, article: 5, pronoun: 3, punctuation: 0,
 };
 
 const TAG_CATEGORIES: Record<string, WordCategory> = {
-  n: 'noun', a: 'adjective', r: 'adverb', p: 'preposition', d: 'article',
+  n: 'noun', a: 'adjective', r: 'adverb', p: 'preposition', d: 'article', c: 'connector',
 };
+
+// In a subjunctive sentence the learner also picks each verb's tense from these.
+const CHE_TENSES: TenseId[] = [
+  'presente', 'imperfetto', 'condizionale_presente',
+  'congiuntivo_presente', 'congiuntivo_passato', 'congiuntivo_imperfetto', 'congiuntivo_trapassato',
+];
+
+export function pickerTenses(exercise: SentenceExercise): TenseId[] {
+  return isSubjunctive(exercise.tense) ? CHE_TENSES : [exercise.tense];
+}
 
 export function getVerb(id: string): Verb {
   const verb = VERBS.find(v => v.id === id);
@@ -55,78 +72,142 @@ export function verbOptions(verb: Verb, tense: TenseId): { person: Pronoun; form
     .filter(option => option.form !== '-'); // e.g. there is no "io" imperative
 }
 
+function makeVerbWord(verbId: string, tense: TenseId, person: Pronoun, subject?: Word['subject']): Word {
+  return { text: verbForm(getVerb(verbId), tense, person), category: 'verb', verbId, tense, person, subject };
+}
+
 export function parseWords(notation: string, tense: TenseId): Word[] {
-  return notation.split(' ').map(chunk => {
-    const [tag, value, person] = chunk.split(':');
-    if (tag === 'v') {
-      const p = person as Pronoun;
-      return { text: verbForm(getVerb(value), tense, p), category: 'verb' as const, verbId: value, person: p };
+  return notation.split(' ').map((chunk): Word => {
+    if (chunk === ',') return { text: ',', category: 'punctuation' };
+    const [tag, value, person, ownTense] = chunk.split(':');
+    if (tag === 'v' || tag === 'V' || tag === 'I') {
+      const subject = tag === 'V' ? 'named' : tag === 'I' ? 'impersonal' : undefined;
+      return makeVerbWord(value, (ownTense as TenseId) ?? tense, person as Pronoun, subject);
     }
-    return { text: value, category: TAG_CATEGORIES[tag] };
+    return { text: value.replace(/_/g, ' '), category: TAG_CATEGORIES[tag] };
   });
 }
 
-/** Joins words with spaces, except after an elided article or preposition (l'acqua). */
+/** Joins words with spaces, except before a comma or after an elided article or preposition (l'acqua). */
 export function joinWords(words: Word[]): string {
   return words.reduce((out, word, i) => {
     if (i === 0) return word.text;
     const previous = words[i - 1];
     const elided = (previous.category === 'article' || previous.category === 'preposition') && previous.text.endsWith("'");
-    return out + (elided ? '' : ' ') + word.text;
+    return out + (elided || word.category === 'punctuation' ? '' : ' ') + word.text;
   }, '');
 }
 
-function modelWords(exercise: SentenceExercise): Word[] {
+/** The words of the model answer, in order. */
+export function modelWords(exercise: SentenceExercise): Word[] {
   const core = parseWords(exercise.it, exercise.tense);
   const when = exercise.when ? parseWords(exercise.when, exercise.tense) : [];
   return exercise.whenFirst ? [...when, ...core] : [...core, ...when];
 }
 
-/** The full model answer, ready to show: "Bevo un caffè ogni mattina." */
+/** Where a pronoun goes when placed right before a verb (and before its "non"). */
+function beforeVerb(words: Word[], index: number): number {
+  return words[index - 1]?.text === 'non' ? index - 1 : index;
+}
+
+const takesPronoun = (word: Word) =>
+  word.category === 'verb' && !word.subject && word.tense !== 'imperativo';
+
+/** The full model answer, ready to show: "Penso che sia molto intelligente." */
 export function modelSentence(exercise: SentenceExercise): string {
   const words = modelWords(exercise);
-  // In the congiuntivo "tu" looks like io/lui, so the model answer spells it out.
-  if (exercise.tense.startsWith('congiuntivo') && optionalPronoun(exercise) === 'tu') {
-    words.splice(words.findIndex(w => w.category === 'verb'), 0, { text: 'tu', category: 'pronoun' });
+  // In the subjunctive "tu" looks like other persons, so the model answer spells it out.
+  for (let i = words.length - 1; i >= 0; i--) {
+    const word = words[i];
+    if (takesPronoun(word) && isSubjunctive(word.tense!) && word.person === 'tu') {
+      words.splice(beforeVerb(words, i), 0, { text: 'tu', category: 'pronoun' });
+    }
   }
   const body = joinWords(words);
-  const text = exercise.lead ? `${exercise.lead} ${body}` : body.charAt(0).toUpperCase() + body.slice(1);
   const last = exercise.en.replace(/\s*\([^)]*\)$/, '').slice(-1);
-  return text + (last === '?' || last === '!' ? last : '.');
+  return body.charAt(0).toUpperCase() + body.slice(1) + (last === '?' || last === '!' ? last : '.');
 }
 
-/** The subject pronoun that may optionally be included, if any. */
-export function optionalPronoun(exercise: SentenceExercise): Pronoun | null {
-  if (exercise.named || exercise.tense === 'imperativo') return null;
-  return parseWords(exercise.it, exercise.tense).find(w => w.category === 'verb')?.person ?? null;
+/** Subject pronouns that may optionally be included. */
+export function optionalPronouns(exercise: SentenceExercise): Pronoun[] {
+  return Array.from(new Set(modelWords(exercise).filter(takesPronoun).map(w => w.person!)));
 }
 
-/** Every word order that counts as correct, as lower-case strings. */
+// "pensare" and "credere" can both translate "think" and "believe".
+const SYNONYMS: Record<string, string> = { pensare: 'credere', credere: 'pensare' };
+
+function withSynonyms(words: Word[]): Word[][] {
+  return words.reduce<Word[][]>((variants, word, i) => {
+    const other = word.category === 'verb' ? SYNONYMS[word.verbId!] : undefined;
+    if (!other) return variants;
+    const swap = makeVerbWord(other, word.tense!, word.person!, word.subject);
+    return [...variants, ...variants.map(v => v.map((w, j) => (j === i ? swap : w)))];
+  }, [words]);
+}
+
+/** Every way of adding (or leaving out) the subject pronoun of each verb. */
+function withPronouns(words: Word[]): Word[][] {
+  let variants = [words];
+  // Work from the end so earlier positions stay correct.
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (!takesPronoun(words[i])) continue;
+    // A clause starts at the beginning, or just after a connector or comma.
+    let start = i;
+    while (start > 0 && !['connector', 'punctuation'].includes(words[start - 1].category)) start--;
+    const places = Array.from(new Set([start, beforeVerb(words, i)]));
+    const subject: Word = { text: words[i].person!, category: 'pronoun' };
+    variants = variants.flatMap(v => [v, ...places.map(at => [...v.slice(0, at), subject, ...v.slice(at)])]);
+  }
+  return variants;
+}
+
+/** Lower-case text used to compare answers; commas are ignored. */
+function answerKey(words: Word[]): string {
+  return joinWords(words.filter(w => w.category !== 'punctuation')).toLowerCase();
+}
+
+/** Every word order that counts as correct. */
 export function acceptedAnswers(exercise: SentenceExercise): Set<string> {
   const when = exercise.when ? parseWords(exercise.when, exercise.tense) : [];
-  const pronoun = optionalPronoun(exercise);
   const accepted = new Set<string>();
-  const add = (words: Word[]) => accepted.add(joinWords(words).toLowerCase());
-
   for (const notation of [exercise.it, ...(exercise.alt ?? [])]) {
     const core = parseWords(notation, exercise.tense);
     const orders = when.length ? [[...core, ...when], [...when, ...core]] : [core];
     for (const order of orders) {
-      add(order);
-      if (!pronoun) continue;
-      const subject: Word = { text: pronoun, category: 'pronoun' };
-      // The pronoun may go first, or right before the verb (and before "non").
-      let beforeVerb = order.findIndex(w => w.category === 'verb');
-      if (order[beforeVerb - 1]?.text === 'non') beforeVerb -= 1;
-      add([subject, ...order]);
-      add([...order.slice(0, beforeVerb), subject, ...order.slice(beforeVerb)]);
+      for (const worded of withSynonyms(order)) {
+        for (const answer of withPronouns(worded)) accepted.add(answerKey(answer));
+      }
     }
   }
   return accepted;
 }
 
 export function isCorrectSentence(exercise: SentenceExercise, words: Word[]): boolean {
-  return acceptedAnswers(exercise).has(joinWords(words).toLowerCase());
+  return acceptedAnswers(exercise).has(answerKey(words));
+}
+
+/** Short pointers about wrong verb forms or a missing connector. */
+export function mistakeHints(exercise: SentenceExercise, placed: Word[]): string[] {
+  const hints: string[] = [];
+  const expected = modelWords(exercise);
+  const verbs = expected.filter(w => w.category === 'verb');
+  const sameVerb = (a: string, b: string) => a === b || SYNONYMS[a] === b;
+  const matches = (a: Word, b: Word) => a.text === b.text || withSynonyms([b]).some(v => v[0].text === a.text);
+
+  for (const verb of verbs) {
+    if (placed.some(p => p.category === 'verb' && matches(p, verb))) continue;
+    const wrong = placed.find(p =>
+      p.category === 'verb' && sameVerb(p.verbId!, verb.verbId!) && !verbs.some(v => matches(p, v)));
+    if (wrong) {
+      hints.push(`You chose "${wrong.text}" (${TENSE_NAMES[wrong.tense!]}). This needs "${verb.text}" (${TENSE_NAMES[verb.tense!]}).`);
+    }
+  }
+  for (const word of expected) {
+    if (word.category === 'connector' && !placed.some(p => p.text === word.text)) {
+      hints.push(`You need "${word.text}" to join the two parts.`);
+    }
+  }
+  return hints;
 }
 
 export function shuffle<T>(items: T[]): T[] {
@@ -142,7 +223,7 @@ export function shuffle<T>(items: T[]): T[] {
 const WORD_POOL: Record<string, Set<string>> = {};
 for (const exercise of SENTENCES) {
   for (const word of modelWords(exercise)) {
-    if (word.category === 'verb') continue;
+    if (word.category === 'verb' || word.category === 'punctuation') continue;
     (WORD_POOL[word.category] ??= new Set()).add(word.text);
   }
 }
@@ -152,11 +233,11 @@ export type WordBank = { category: WordCategory; words: Word[] }[];
 /** The words to choose from: everything the sentence needs plus some wrong ones. */
 export function buildWordBank(exercise: SentenceExercise): WordBank {
   const needed = modelWords(exercise);
-  const pronoun = optionalPronoun(exercise);
+  const pronouns = optionalPronouns(exercise);
 
   return CATEGORY_ORDER.map(category => {
-    let required: string[];
-    let pool: string[];
+    let required = needed.filter(w => w.category === category).map(w => w.text);
+    let pool = Array.from(WORD_POOL[category] ?? []);
     if (category === 'verb') {
       required = needed.filter(w => w.category === 'verb').map(w => w.verbId!);
       pool = VERBS
@@ -165,12 +246,11 @@ export function buildWordBank(exercise: SentenceExercise): WordBank {
         .filter(v => exercise.tense !== 'imperativo' || (v.id !== 'potere' && v.id !== 'dovere'))
         .map(v => v.id);
     } else if (category === 'pronoun') {
-      if (!pronoun) return { category, words: [] };
-      required = [pronoun];
+      if (!pronouns.length) return { category, words: [] };
+      required = pronouns;
       pool = [...PRONOUNS];
-    } else {
-      required = needed.filter(w => w.category === category).map(w => w.text);
-      pool = Array.from(WORD_POOL[category] ?? []);
+    } else if (category === 'connector' && !required.length) {
+      return { category, words: [] };
     }
 
     const unique = Array.from(new Set(required));
